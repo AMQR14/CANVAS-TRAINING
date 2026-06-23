@@ -1,0 +1,66 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  /* height: 100vh;
+  width: 100%; */
+}
+
+.container {
+  height: 100vh;
+  width: 100%;
+  display: flex;
+}
+
+.menu {
+  width: 20%;
+  height: 100vh;
+  border-right: 2px solid gray;
+  background-color: rgb(235, 235, 235);
+  padding-left: 1em;
+  padding-right: 1em;
+}
+
+canvas {
+  z-index: 99;
+  display: block;
+  width: 80%;
+  height: 100vh;
+  box-sizing: border-box;
+}
+
+label {
+  font-weight: 600;
+}
+
+.input-container {
+  display: flex;
+  flex-direction: column;
+}
+
+.radio-container {
+  display: flex;
+  align-items: center;
+  gap: 50px;
+}
+
+#clearBtn {
+  padding: 10px;
+  z-index: 99;
+}
+
+#saveBtn {
+  padding: 10px;
+  z-index: 99;
+}
+.clear-container {
+  position: fixed;
+  gap: 6px;
+  padding: 6px;
+  width: 100%;
+  display: flex;
+  justify-content: end;
+  position: absolute;
+}

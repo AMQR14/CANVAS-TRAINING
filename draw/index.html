@@ -1,0 +1,66 @@
+<!doctype html>
+<html>
+  <head>
+    <title>Node Editor</title>
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="../sidebar.css" />
+  </head>
+  <body>
+    <div class="side-container">
+      <div id="sidebar">
+        <h1 class="tit">Canvas</h1>
+        <ul>
+          <li><a href="/bouncing_ball/index.html">Bouncing Ball</a></li>
+          <li>
+            <a href="/animated_background/index.html">Animated Background</a>
+          </li>
+          <li><a href="/draw/index.html">Draw</a></li>
+          <li>
+            <a href="/interactive_canvas/index.html">Interactive Canvas</a>
+          </li>
+          <li><a href="/mouse_effect/index.html">Mouse Effect</a></li>
+          <li><a href="/move_and_drag/index.html">Move and Drag</a></li>
+          <li><a href="/character/index.html">Character</a></li>
+          <li><a href="/training/index.html">Physics</a></li>
+          <li><a href="/training_2/index.html">Training 2</a></li>
+        </ul>
+      </div>
+      <div id="side-btn">
+        <div class="burger"></div>
+        <div class="burger"></div>
+        <div class="burger"></div>
+      </div>
+    </div>
+    <div class="container">
+      <div class="menu">
+        <h1>Setting</h1>
+        <div class="radio-container">
+          <div>
+            <label for="">Pen:</label>
+            <input type="radio" name="tools" id="tools" value="pen" checked />
+          </div>
+
+          <div>
+            <label for="">Eraser:</label>
+            <input type="radio" name="tools" id="tools" value="eraser" />
+          </div>
+        </div>
+        <div class="input-container">
+          <label for="">Size:</label>
+          <input type="range" min="2" max="30" id="sizeInput" />
+        </div>
+        <div class="input-container">
+          <label for="">Color:</label>
+          <input type="color" id="colorInput" />
+        </div>
+      </div>
+      <canvas id="canvas"></canvas>
+      <div class="clear-container">
+        <button id="saveBtn">Save</button>
+        <button id="clearBtn">Clear</button>
+      </div>
+    </div>
+  </body>
+  <script src="script.js"></script>
+  <script src="../sidebar.js"></script>
+</html>

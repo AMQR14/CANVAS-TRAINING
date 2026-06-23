@@ -1,0 +1,1120 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Indonesia Interactive Map</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      body {
+        font-family: sans-serif;
+        display: flex;
+        height: 100vh;
+        overflow: hidden;
+        background: #f0f0f0;
+      }
+
+      /* ── Find Route Panel ── */
+      #route-panel {
+        width: 280px;
+        min-width: 280px;
+        background: #fff;
+        border-right: 1px solid #ddd;
+        display: flex;
+        flex-direction: column;
+        padding: 16px;
+        gap: 10px;
+        z-index: 100;
+        overflow-y: auto;
+      }
+      #route-panel h2 {
+        font-size: 18px;
+        font-weight: 600;
+      }
+
+      .route-input-wrap {
+        position: relative;
+        display: flex;
+        align-items: center;
+        border: 1px solid #ccc;
+        border-radius: 8px;
+        padding: 6px 10px;
+        gap: 6px;
+      }
+      .route-input-wrap .pin-dot {
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        flex-shrink: 0;
+      }
+      .route-input-wrap input {
+        border: none;
+        outline: none;
+        width: 100%;
+        font-size: 14px;
+        background: transparent;
+      }
+      .route-input-wrap.invalid {
+        border-color: #e74c3c;
+      }
+      .route-input-wrap.valid {
+        border-color: #27ae60;
+      }
+
+      #btn-search {
+        background: #3498db;
+        color: #fff;
+        border: none;
+        border-radius: 8px;
+        padding: 8px;
+        cursor: pointer;
+        font-size: 14px;
+        font-weight: 500;
+        width: 100%;
+      }
+      #btn-search:disabled {
+        background: #aaa;
+        cursor: not-allowed;
+      }
+
+      .sort-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13px;
+        color: #666;
+      }
+      .sort-btn {
+        cursor: pointer;
+        padding: 2px 8px;
+        border-radius: 4px;
+        border: 1px solid #ccc;
+        background: transparent;
+        font-size: 13px;
+      }
+      .sort-btn.active {
+        background: #3498db;
+        color: #fff;
+        border-color: #3498db;
+      }
+
+      #route-results {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        overflow-y: auto;
+      }
+
+      .route-card {
+        border: 1px solid #ddd;
+        border-radius: 8px;
+        padding: 10px 12px;
+        font-size: 13px;
+      }
+      .route-card .route-title {
+        font-weight: 600;
+        font-size: 14px;
+        margin-bottom: 4px;
+      }
+      .route-card .route-steps {
+        color: #555;
+        margin-bottom: 6px;
+        line-height: 1.5;
+      }
+      .route-card .route-meta {
+        display: flex;
+        gap: 12px;
+        font-size: 12px;
+        color: #888;
+      }
+      .route-card .route-duration {
+        color: #2980b9;
+        font-weight: 500;
+      }
+      .route-card .route-cost {
+        color: #27ae60;
+        font-weight: 500;
+      }
+
+      /* ── Map Container ── */
+      #map-container {
+        flex: 1;
+        position: relative;
+        overflow: hidden;
+        cursor: grab;
+        background: #a8d4f0;
+      }
+      #map-container.dragging {
+        cursor: grabbing;
+      }
+      #map-container.connecting {
+        cursor: crosshair;
+      }
+
+      #map-inner {
+        position: absolute;
+        top: 0;
+        left: 0;
+        transform-origin: 0 0;
+        width: 2048px; /* natural map width */
+        height: 1024px;
+      }
+
+      #map-inner img {
+        width: 2048px;
+        height: 1024px;
+        display: block;
+        pointer-events: none;
+        user-select: none;
+      }
+
+      /* SVG overlay for connection lines */
+      #lines-svg {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 2048px;
+        height: 1024px;
+        pointer-events: none;
+        overflow: visible;
+      }
+      #lines-svg line {
+        pointer-events: stroke;
+        cursor: pointer;
+      }
+      #lines-svg line.selected {
+        stroke-dasharray: 6 3;
+      }
+
+      /* ── Pinpoints ── */
+      .pin-wrapper {
+        position: absolute;
+        transform: translate(-50%, -100%);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        cursor: pointer;
+        user-select: none;
+      }
+
+      .pin-label {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        background: #fff;
+        border: 1.5px solid #555;
+        border-radius: 6px;
+        padding: 3px 7px;
+        font-size: 12px;
+        font-weight: 500;
+        white-space: nowrap;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+        margin-bottom: 2px;
+      }
+      .pin-label.connecting-source {
+        border-color: #e67e22;
+        box-shadow: 0 0 0 3px rgba(230, 126, 34, 0.35);
+        animation: glow 1s infinite alternate;
+      }
+      @keyframes glow {
+        from {
+          box-shadow: 0 0 4px rgba(230, 126, 34, 0.4);
+        }
+        to {
+          box-shadow: 0 0 10px rgba(230, 126, 34, 0.8);
+        }
+      }
+
+      .pin-btn {
+        background: transparent;
+        border: none;
+        cursor: pointer;
+        padding: 1px 3px;
+        font-size: 13px;
+        line-height: 1;
+        border-radius: 3px;
+      }
+      .pin-btn:hover {
+        background: #eee;
+      }
+
+      /* Red map-pin icon using pure CSS */
+      .pin-icon {
+        width: 20px;
+        height: 28px;
+        position: relative;
+      }
+      .pin-icon::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 20px;
+        height: 20px;
+        border-radius: 50% 50% 50% 0;
+        background: #e74c3c;
+        transform: rotate(-45deg) translateX(-4px);
+      }
+      .pin-icon::after {
+        content: "";
+        position: absolute;
+        top: 5px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #fff;
+        z-index: 1;
+      }
+
+      /* ── Add Pinpoint Popup ── */
+      .popup {
+        position: absolute;
+        z-index: 200;
+        background: #fff;
+        border: 1px solid #ccc;
+        border-radius: 10px;
+        padding: 12px 14px;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+        min-width: 210px;
+      }
+      .popup-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 10px;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .popup-close {
+        background: none;
+        border: none;
+        cursor: pointer;
+        font-size: 16px;
+        color: #888;
+        line-height: 1;
+      }
+      .popup input,
+      .popup select {
+        width: 50%;
+        border: 1px solid #ccc;
+        border-radius: 6px;
+        padding: 6px 8px;
+        font-size: 13px;
+        outline: none;
+        margin-bottom: 8px;
+      }
+      .popup input:focus,
+      .popup select:focus {
+        border-color: #3498db;
+      }
+      .popup-row {
+        display: flex;
+        gap: 6px;
+      }
+      .popup-row input {
+        flex: 1;
+      }
+      .popup button[type="submit"] {
+        background: #3498db;
+        color: #fff;
+        border: none;
+        border-radius: 6px;
+        padding: 6px 14px;
+        cursor: pointer;
+        font-size: 13px;
+        width: 100%;
+      }
+      .popup button[type="submit"]:hover {
+        background: #2980b9;
+      }
+
+      /* ── Zoom hint ── */
+      #zoom-hint {
+        position: absolute;
+        bottom: 12px;
+        right: 12px;
+        background: rgba(0, 0, 0, 0.5);
+        color: #fff;
+        border-radius: 6px;
+        padding: 6px 10px;
+        font-size: 11px;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- ══════════════════════════════ Find Route Panel ══════════════════════════════ -->
+    <div id="route-panel">
+      <h2>Find Route</h2>
+
+      <div class="route-input-wrap" id="wrap-from">
+        <div class="pin-dot" style="background: #e74c3c"></div>
+        <input
+          id="input-from"
+          type="text"
+          placeholder="From pinpoint..."
+          autocomplete="off"
+        />
+      </div>
+
+      <div class="route-input-wrap" id="wrap-to">
+        <div class="pin-dot" style="background: #3498db"></div>
+        <input
+          id="input-to"
+          type="text"
+          placeholder="To pinpoint..."
+          autocomplete="off"
+        />
+      </div>
+
+      <button id="btn-search" disabled>Search</button>
+
+      <div class="sort-row" id="sort-row" style="display: none">
+        Sort By
+        <button
+          class="sort-btn active"
+          id="sort-fastest"
+          onclick="sortRoutes('fastest')"
+        >
+          Fastest
+        </button>
+        <button
+          class="sort-btn"
+          id="sort-cheapest"
+          onclick="sortRoutes('cheapest')"
+        >
+          Cheapest
+        </button>
+      </div>
+
+      <div id="route-results"></div>
+    </div>
+
+    <!-- ══════════════════════════════ Map ══════════════════════════════ -->
+    <div id="map-container">
+      <div id="map-inner">
+        <!-- Indonesia SVG map — place map.svg in the same folder -->
+        <img
+          id="map-img"
+          src="map.svg"
+          alt="Indonesia Map"
+          onerror="
+            this.style.display = 'none';
+            document.getElementById('map-fallback').style.display = 'block';
+          "
+        />
+        <!-- Fallback colored rectangle if map.svg is missing -->
+        <svg
+          id="map-fallback"
+          width="2048"
+          height="1024"
+          style="display: none; position: absolute; top: 0; left: 0"
+        >
+          <rect width="2048" height="1024" fill="#b8ddf0" />
+          <text
+            x="1024"
+            y="512"
+            text-anchor="middle"
+            font-size="32"
+            fill="#555"
+          >
+            Place map.svg in the same folder
+          </text>
+        </svg>
+
+        <!-- SVG overlay for connection lines -->
+        <svg id="lines-svg"></svg>
+      </div>
+
+      <div id="zoom-hint">
+        Ctrl+Scroll to zoom · Drag to pan · Double-click to add pin
+      </div>
+    </div>
+
+    <!-- ══════════════════════════════ Add Pin Popup ══════════════════════════════ -->
+    <div class="popup" id="popup-add" style="display: none">
+      <div class="popup-header">
+        Add pinpoint
+        <button class="popup-close" onclick="closeAddPopup()">×</button>
+      </div>
+      <input
+        id="pin-name-input"
+        type="text"
+        placeholder="Enter location name"
+      />
+      <button type="submit" onclick="submitAddPin()">Add</button>
+    </div>
+
+    <!-- ══════════════════════════════ Connect Popup ══════════════════════════════ -->
+    <div class="popup" id="popup-connect" style="display: none">
+      <div class="popup-header">
+        Connect
+        <button class="popup-close" onclick="closeConnectPopup()">×</button>
+      </div>
+      <div class="popup-row">
+        <input
+          id="conn-distance"
+          type="number"
+          placeholder="Distance (km)"
+          min="1"
+        />
+        <select id="conn-mode">
+          <option value="train">Train</option>
+          <option value="bus">Bus</option>
+          <option value="airplane">Airplane</option>
+        </select>
+      </div>
+      <button type="submit" onclick="submitConnect()">Submit</button>
+    </div>
+
+    <script>
+      // ══════════════════════════════════════════════════════════
+      //  CONSTANTS
+      // ══════════════════════════════════════════════════════════
+      const MAP_W = 2048,
+        MAP_H = 1024;
+
+      const TRANSPORT = {
+        train: { color: "#33E339", speed: 120, cost: 500, label: "Train" },
+        bus: { color: "#A83BE8", speed: 80, cost: 100, label: "Bus" },
+        airplane: { color: "#000000", speed: 800, cost: 1000, label: "Flight" },
+      };
+
+      // ══════════════════════════════════════════════════════════
+      //  STATE  (loaded from localStorage)
+      // ══════════════════════════════════════════════════════════
+      let appState = {
+        pinpoints: [], // { id, name, px, py }  (px/py = 0..1 fractions)
+        connections: [], // { id, from, to, transport, distance }
+      };
+
+      let mapTransform = { x: 0, y: 0, scale: 1 };
+      let dragging = false,
+        dragStart = { x: 0, y: 0 },
+        dragMoved = false;
+      let pendingPin = null; // { px, py } awaiting name input
+      let connectingFrom = null; // pinpoint id being connected
+      let selectedLine = null; // connection id of selected line
+      let currentSort = "fastest";
+      let lastFoundPaths = [];
+
+      // ══════════════════════════════════════════════════════════
+      //  PERSISTENCE
+      // ══════════════════════════════════════════════════════════
+      function loadStorage() {
+        try {
+          const s = localStorage.getItem("lks_map_state");
+          if (s) appState = JSON.parse(s);
+        } catch (e) {}
+      }
+      function saveStorage() {
+        localStorage.setItem("lks_map_state", JSON.stringify(appState));
+      }
+
+      // ══════════════════════════════════════════════════════════
+      //  DOM REFS
+      // ══════════════════════════════════════════════════════════
+      const container = document.getElementById("map-container");
+      const mapInner = document.getElementById("map-inner");
+      const linesSvg = document.getElementById("lines-svg");
+      const popupAdd = document.getElementById("popup-add");
+      const popupConn = document.getElementById("popup-connect");
+
+      // ══════════════════════════════════════════════════════════
+      //  TRANSFORM HELPERS
+      // ══════════════════════════════════════════════════════════
+      function applyTransform() {
+        mapInner.style.transform = `translate(${mapTransform.x}px, ${mapTransform.y}px) scale(${mapTransform.scale})`;
+        renderPins();
+        renderLines();
+      }
+
+      function initTransform() {
+        const cw = container.clientWidth,
+          ch = container.clientHeight;
+        const scaleX = cw / MAP_W,
+          scaleY = ch / MAP_H;
+        mapTransform.scale = Math.max(scaleX, scaleY);
+        mapTransform.x = (cw - MAP_W * mapTransform.scale) / 2;
+        mapTransform.y = (ch - MAP_H * mapTransform.scale) / 2;
+        applyTransform();
+      }
+
+      // Convert container pixel → map fraction
+      function containerToMap(cx, cy) {
+        return {
+          px: (cx - mapTransform.x) / (MAP_W * mapTransform.scale),
+          py: (cy - mapTransform.y) / (MAP_H * mapTransform.scale),
+        };
+      }
+
+      // Convert map fraction → container pixel
+      function mapToContainer(px, py) {
+        return {
+          cx: px * MAP_W * mapTransform.scale + mapTransform.x,
+          cy: py * MAP_H * mapTransform.scale + mapTransform.y,
+        };
+      }
+
+      // ══════════════════════════════════════════════════════════
+      //  RENDER PINS
+      // ══════════════════════════════════════════════════════════
+      function renderPins() {
+        // Remove old pin elements
+        document.querySelectorAll(".pin-wrapper").forEach((el) => el.remove());
+
+        appState.pinpoints.forEach((pin) => {
+          const { cx, cy } = mapToContainer(pin.px, pin.py);
+
+          const wrapper = document.createElement("div");
+          wrapper.className = "pin-wrapper";
+          wrapper.dataset.id = pin.id;
+          wrapper.style.left = cx + "px";
+          wrapper.style.top = cy + "px";
+
+          const label = document.createElement("div");
+          label.className =
+            "pin-label" +
+            (connectingFrom === pin.id ? " connecting-source" : "");
+
+          const nameSpan = document.createElement("span");
+          nameSpan.textContent = pin.name;
+
+          const btnConnect = document.createElement("button");
+          btnConnect.className = "pin-btn";
+          btnConnect.title = "Connect";
+          btnConnect.innerHTML = "⇄";
+          btnConnect.onclick = (e) => {
+            e.stopPropagation();
+            startConnect(pin.id);
+          };
+
+          const btnDelete = document.createElement("button");
+          btnDelete.className = "pin-btn";
+          btnDelete.title = "Delete";
+          btnDelete.innerHTML = "🗑";
+          btnDelete.onclick = (e) => {
+            e.stopPropagation();
+            deletePin(pin.id);
+          };
+
+          label.appendChild(nameSpan);
+          label.appendChild(btnConnect);
+          label.appendChild(btnDelete);
+
+          const icon = document.createElement("div");
+          icon.className = "pin-icon";
+
+          wrapper.appendChild(label);
+          wrapper.appendChild(icon);
+
+          // Click on pin while connecting → open connect popup
+          wrapper.addEventListener("click", (e) => {
+            e.stopPropagation();
+            if (connectingFrom && connectingFrom !== pin.id) {
+              openConnectPopup(pin.id);
+            }
+          });
+
+          container.appendChild(wrapper);
+        });
+      }
+
+      // ══════════════════════════════════════════════════════════
+      //  RENDER LINES
+      // ══════════════════════════════════════════════════════════
+      function renderLines() {
+        linesSvg.innerHTML = "";
+
+        // Group connections by (from,to) pair to offset parallel lines
+        const pairMap = {};
+        appState.connections.forEach((conn) => {
+          const key = [conn.from, conn.to].sort().join("|");
+          if (!pairMap[key]) pairMap[key] = [];
+          pairMap[key].push(conn);
+        });
+
+        appState.connections.forEach((conn) => {
+          const fromPin = appState.pinpoints.find((p) => p.id === conn.from);
+          const toPin = appState.pinpoints.find((p) => p.id === conn.to);
+          if (!fromPin || !toPin) return;
+
+          // Use map-space coords for the SVG overlay (which lives inside map-inner)
+          const x1 = fromPin.px * MAP_W;
+          const y1 = fromPin.py * MAP_H;
+          const x2 = toPin.px * MAP_W;
+          const y2 = toPin.py * MAP_H;
+
+          const key = [conn.from, conn.to].sort().join("|");
+          const group = pairMap[key];
+          const idx = group.indexOf(conn);
+          const offset = (idx - (group.length - 1) / 2) * 4;
+
+          // Perpendicular offset
+          const dx = x2 - x1,
+            dy = y2 - y1;
+          const len = Math.sqrt(dx * dx + dy * dy) || 1;
+          const ox = (-dy / len) * offset;
+          const oy = (dx / len) * offset;
+
+          const t = TRANSPORT[conn.transport];
+
+          const line = document.createElementNS(
+            "http://www.w3.org/2000/svg",
+            "line",
+          );
+          line.setAttribute("x1", x1 + ox);
+          line.setAttribute("y1", y1 + oy);
+          line.setAttribute("x2", x2 + ox);
+          line.setAttribute("y2", y2 + oy);
+          line.setAttribute("stroke", t.color);
+          line.setAttribute("stroke-width", "2.5");
+          line.setAttribute("stroke-opacity", "0.85");
+          if (selectedLine === conn.id)
+            line.setAttribute("stroke-dasharray", "8 4");
+          line.style.pointerEvents = "stroke";
+          line.style.cursor = "pointer";
+          line.addEventListener("click", (e) => {
+            e.stopPropagation();
+            selectLine(conn.id);
+          });
+          linesSvg.appendChild(line);
+
+          // Distance label at midpoint (only for first in group or offset vertically)
+          const mx = (x1 + x2) / 2 + ox;
+          const my = (y1 + y2) / 2 + oy - 6 - idx * 14;
+
+          const text = document.createElementNS(
+            "http://www.w3.org/2000/svg",
+            "text",
+          );
+          text.setAttribute("x", mx);
+          text.setAttribute("y", my);
+          text.setAttribute("text-anchor", "middle");
+          text.setAttribute("font-size", "11");
+          text.setAttribute("fill", t.color === "#000000" ? "#333" : t.color);
+          text.setAttribute("font-weight", "600");
+          text.setAttribute("paint-order", "stroke");
+          text.setAttribute("stroke", "#fff");
+          text.setAttribute("stroke-width", "3");
+          text.textContent = conn.distance;
+          linesSvg.appendChild(text);
+        });
+      }
+
+      // ══════════════════════════════════════════════════════════
+      //  ADD PIN FLOW
+      // ══════════════════════════════════════════════════════════
+      function openAddPopup(e) {
+        const rect = container.getBoundingClientRect();
+        const cx = e.clientX - rect.left;
+        const cy = e.clientY - rect.top;
+        const { px, py } = containerToMap(cx, cy);
+        if (px < 0 || px > 1 || py < 0 || py > 1) return;
+
+        pendingPin = { px, py };
+
+        popupAdd.style.left = cx + 10 + "px";
+        popupAdd.style.top = cy + 10 + "px";
+        popupAdd.style.display = "block";
+
+        const inp = document.getElementById("pin-name-input");
+        inp.value = "";
+        setTimeout(() => inp.focus(), 50);
+      }
+
+      function closeAddPopup() {
+        popupAdd.style.display = "none";
+        pendingPin = null;
+      }
+
+      function submitAddPin() {
+        const name = document.getElementById("pin-name-input").value.trim();
+        if (!name || !pendingPin) return;
+
+        appState.pinpoints.push({
+          id: "pin_" + Date.now(),
+          name,
+          px: pendingPin.px,
+          py: pendingPin.py,
+        });
+        saveStorage();
+        closeAddPopup();
+        renderPins();
+        renderLines();
+        validateRouteInputs();
+      }
+
+      // ══════════════════════════════════════════════════════════
+      //  CONNECT FLOW
+      // ══════════════════════════════════════════════════════════
+      let connectingTo = null;
+
+      function startConnect(pinId) {
+        connectingFrom = pinId;
+        connectingTo = null;
+        container.classList.add("connecting");
+        renderPins();
+      }
+
+      function openConnectPopup(targetId) {
+        connectingTo = targetId;
+        popupConn.style.left = "300px";
+        popupConn.style.top = "50%";
+        popupConn.style.transform = "translateY(-50%)";
+        popupConn.style.display = "block";
+        document.getElementById("conn-distance").value = "";
+        document.getElementById("conn-mode").value = "train";
+        document.getElementById("conn-distance").focus();
+      }
+
+      function closeConnectPopup() {
+        popupConn.style.display = "none";
+        connectingFrom = null;
+        connectingTo = null;
+        container.classList.remove("connecting");
+        renderPins();
+      }
+
+      function submitConnect() {
+        const dist = parseFloat(document.getElementById("conn-distance").value);
+        const mode = document.getElementById("conn-mode").value;
+        if (!dist || dist <= 0 || !connectingFrom || !connectingTo) return;
+
+        appState.connections.push({
+          id: "conn_" + Date.now(),
+          from: connectingFrom,
+          to: connectingTo,
+          transport: mode,
+          distance: dist,
+        });
+        saveStorage();
+        closeConnectPopup();
+        renderLines();
+      }
+
+      // ══════════════════════════════════════════════════════════
+      //  DELETE PIN / LINE
+      // ══════════════════════════════════════════════════════════
+      function deletePin(pinId) {
+        appState.pinpoints = appState.pinpoints.filter((p) => p.id !== pinId);
+        appState.connections = appState.connections.filter(
+          (c) => c.from !== pinId && c.to !== pinId,
+        );
+        saveStorage();
+        renderPins();
+        renderLines();
+        validateRouteInputs();
+      }
+
+      function selectLine(connId) {
+        selectedLine = selectedLine === connId ? null : connId;
+        renderLines();
+      }
+
+      document.addEventListener("keydown", (e) => {
+        if ((e.key === "Delete" || e.key === "Backspace") && selectedLine) {
+          // Only delete if not typing in an input
+          if (
+            document.activeElement.tagName === "INPUT" ||
+            document.activeElement.tagName === "TEXTAREA"
+          )
+            return;
+          appState.connections = appState.connections.filter(
+            (c) => c.id !== selectedLine,
+          );
+          selectedLine = null;
+          saveStorage();
+          renderLines();
+        }
+        if (e.key === "Escape") {
+          closeAddPopup();
+          closeConnectPopup();
+          selectedLine = null;
+          renderLines();
+        }
+      });
+
+      // ══════════════════════════════════════════════════════════
+      //  PAN & ZOOM EVENTS
+      // ══════════════════════════════════════════════════════════
+      container.addEventListener("mousedown", (e) => {
+        if (e.target.closest(".pin-wrapper") || e.target.closest(".popup"))
+          return;
+        dragging = true;
+        dragMoved = false;
+        dragStart = {
+          x: e.clientX - mapTransform.x,
+          y: e.clientY - mapTransform.y,
+        };
+        container.classList.add("dragging");
+      });
+
+      document.addEventListener("mousemove", (e) => {
+        if (!dragging) return;
+        dragMoved = true;
+        mapTransform.x = e.clientX - dragStart.x;
+        mapTransform.y = e.clientY - dragStart.y;
+        applyTransform();
+      });
+
+      document.addEventListener("mouseup", () => {
+        dragging = false;
+        container.classList.remove("dragging");
+      });
+
+      container.addEventListener("dblclick", (e) => {
+        if (e.target.closest(".pin-wrapper") || e.target.closest(".popup"))
+          return;
+        if (connectingFrom) return;
+        openAddPopup(e);
+      });
+
+      // Zoom with Ctrl+Scroll
+      container.addEventListener(
+        "wheel",
+        (e) => {
+          if (!e.ctrlKey) return;
+          e.preventDefault();
+          const rect = container.getBoundingClientRect();
+          const cx = e.clientX - rect.left;
+          const cy = e.clientY - rect.top;
+          const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+          zoomAt(cx, cy, factor);
+        },
+        { passive: false },
+      );
+
+      // Ctrl+= and Ctrl+-
+      document.addEventListener("keydown", (e) => {
+        if (!e.ctrlKey) return;
+        const rect = container.getBoundingClientRect();
+        const cx = rect.width / 2,
+          cy = rect.height / 2;
+        if (e.key === "=" || e.key === "+") {
+          e.preventDefault();
+          zoomAt(cx, cy, 1.2);
+        }
+        if (e.key === "-") {
+          e.preventDefault();
+          zoomAt(cx, cy, 1 / 1.2);
+        }
+      });
+
+      function zoomAt(cx, cy, factor) {
+        mapTransform.x = cx - (cx - mapTransform.x) * factor;
+        mapTransform.y = cy - (cy - mapTransform.y) * factor;
+        mapTransform.scale *= factor;
+        applyTransform();
+      }
+
+      // Close popups on outside click
+      container.addEventListener("click", (e) => {
+        if (!e.target.closest(".popup") && !e.target.closest(".pin-wrapper")) {
+          if (popupAdd.style.display !== "none" && !dragMoved) closeAddPopup();
+          selectedLine = null;
+          renderLines();
+        }
+      });
+
+      // Enter key in pin name input
+      document
+        .getElementById("pin-name-input")
+        .addEventListener("keydown", (e) => {
+          if (e.key === "Enter") submitAddPin();
+        });
+      document
+        .getElementById("conn-distance")
+        .addEventListener("keydown", (e) => {
+          if (e.key === "Enter") submitConnect();
+        });
+
+      // ══════════════════════════════════════════════════════════
+      //  ROUTE INPUTS VALIDATION
+      // ══════════════════════════════════════════════════════════
+      function getPinByName(name) {
+        return appState.pinpoints.find(
+          (p) => p.name.toLowerCase() === name.trim().toLowerCase(),
+        );
+      }
+
+      function validateRouteInputs() {
+        const fromVal = document.getElementById("input-from").value;
+        const toVal = document.getElementById("input-to").value;
+        const fromPin = getPinByName(fromVal);
+        const toPin = getPinByName(toVal);
+
+        const wrapFrom = document.getElementById("wrap-from");
+        const wrapTo = document.getElementById("wrap-to");
+
+        wrapFrom.classList.toggle("valid", !!fromPin && fromVal !== "");
+        wrapFrom.classList.toggle("invalid", !fromPin && fromVal !== "");
+        wrapTo.classList.toggle("valid", !!toPin && toVal !== "");
+        wrapTo.classList.toggle("invalid", !toPin && toVal !== "");
+
+        document.getElementById("btn-search").disabled = !(fromPin && toPin);
+      }
+
+      document
+        .getElementById("input-from")
+        .addEventListener("input", validateRouteInputs);
+      document
+        .getElementById("input-to")
+        .addEventListener("input", validateRouteInputs);
+
+      // ══════════════════════════════════════════════════════════
+      //  FIND ROUTE — DFS path enumeration
+      // ══════════════════════════════════════════════════════════
+      document.getElementById("btn-search").addEventListener("click", () => {
+        const fromPin = getPinByName(
+          document.getElementById("input-from").value,
+        );
+        const toPin = getPinByName(document.getElementById("input-to").value);
+        if (!fromPin || !toPin) return;
+
+        // Build adjacency: { pinId: [ { to, transport, distance } ] }
+        const graph = {};
+        appState.connections.forEach((conn) => {
+          if (!graph[conn.from]) graph[conn.from] = [];
+          if (!graph[conn.to]) graph[conn.to] = [];
+          graph[conn.from].push({
+            to: conn.to,
+            transport: conn.transport,
+            distance: conn.distance,
+          });
+          graph[conn.to].push({
+            to: conn.from,
+            transport: conn.transport,
+            distance: conn.distance,
+          });
+        });
+
+        const results = [];
+
+        function dfs(nodeId, path, edges, visited) {
+          if (results.length >= 10) return;
+          if (nodeId === toPin.id) {
+            // Score this path for each transport choice per edge
+            // For each edge we just use the transport already defined
+            const duration = edges.reduce(
+              (s, e) => s + e.distance / TRANSPORT[e.transport].speed,
+              0,
+            );
+            const cost = edges.reduce(
+              (s, e) => s + e.distance * TRANSPORT[e.transport].cost,
+              0,
+            );
+            results.push({
+              path: [...path],
+              edges: [...edges],
+              duration,
+              cost,
+            });
+            return;
+          }
+          for (const edge of graph[nodeId] || []) {
+            if (!visited.has(edge.to)) {
+              visited.add(edge.to);
+              dfs(edge.to, [...path, edge.to], [...edges, edge], visited);
+              visited.delete(edge.to);
+            }
+          }
+        }
+
+        dfs(fromPin.id, [fromPin.id], [], new Set([fromPin.id]));
+
+        lastFoundPaths = results;
+        sortRoutes(currentSort);
+        document.getElementById("sort-row").style.display =
+          results.length > 0 ? "flex" : "none";
+      });
+
+      function sortRoutes(by) {
+        currentSort = by;
+        document
+          .getElementById("sort-fastest")
+          .classList.toggle("active", by === "fastest");
+        document
+          .getElementById("sort-cheapest")
+          .classList.toggle("active", by === "cheapest");
+
+        const sorted = [...lastFoundPaths].sort((a, b) =>
+          by === "fastest" ? a.duration - b.duration : a.cost - b.cost,
+        );
+        renderRoutes(sorted);
+      }
+
+      function renderRoutes(paths) {
+        const container = document.getElementById("route-results");
+        container.innerHTML = "";
+
+        if (paths.length === 0) {
+          container.innerHTML =
+            '<p style="font-size:13px;color:#888;text-align:center">No routes found.</p>';
+          return;
+        }
+
+        paths.forEach((route) => {
+          const fromName =
+            appState.pinpoints.find((p) => p.id === route.path[0])?.name || "?";
+          const toName =
+            appState.pinpoints.find(
+              (p) => p.id === route.path[route.path.length - 1],
+            )?.name || "?";
+
+          const steps = route.edges
+            .map((edge, i) => {
+              const fromP =
+                appState.pinpoints.find((p) => p.id === route.path[i])?.name ||
+                "?";
+              const toP =
+                appState.pinpoints.find((p) => p.id === route.path[i + 1])
+                  ?.name || "?";
+              return `${i + 1}. ${fromP} → ${toP} (${TRANSPORT[edge.transport].label})`;
+            })
+            .join("\n");
+
+          const hours = route.duration;
+          const dStr =
+            hours >= 1
+              ? `${Math.floor(hours)}h ${Math.round((hours % 1) * 60)}m`
+              : `${Math.round(hours * 60)}m`;
+
+          const costStr = "Rp" + route.cost.toLocaleString("id-ID");
+
+          const card = document.createElement("div");
+          card.className = "route-card";
+          card.innerHTML = `
+      <div class="route-title">${fromName} → ${toName}</div>
+      <div class="route-steps">${steps.replace(/\n/g, "<br>")}</div>
+      <div class="route-meta">
+        <span class="route-duration">⏱ ${dStr}</span>
+        <span class="route-cost">💰 ${costStr}</span>
+      </div>`;
+          container.appendChild(card);
+        });
+      }
+
+      // ══════════════════════════════════════════════════════════
+      //  INIT
+      // ══════════════════════════════════════════════════════════
+      loadStorage();
+      window.addEventListener("load", () => {
+        initTransform();
+        renderPins();
+        renderLines();
+      });
+      window.addEventListener("resize", initTransform);
+    </script>
+  </body>
+></script>
+></script>
+</html>
